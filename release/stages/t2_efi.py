@@ -63,10 +63,10 @@ def _upsert_kernel_add(config: dict, bundle: str, *, enabled: bool = True, min_k
     }
     exe_name = {
         'T2TahoeFixup.kext': 'T2TahoeFixup',
-        'T2WLANInjector.kext': 'T2WLANInjector',
         'T2WLANHashstore.kext': 'T2WLANHashstore',
         'AppleANS2Disabler.kext': 'AppleANS2Disabler',
     }.get(bundle)
+    # T2WLANInjector.kext is a Lilu plugin bundle (Info.plist only; no MacOS executable).
     if exe_name:
         entry['ExecutablePath'] = 'Contents/MacOS/' + exe_name
     add = config.setdefault('Kernel', {}).setdefault('Add', [])
