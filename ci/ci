@@ -49,6 +49,10 @@ import time
 HERE = Path(__file__).resolve().parents[1]
 PY = sys.executable
 CLOSED = 'http://127.0.0.1:9'          # discard port: nothing listens, a network call fails at once
+# Suites that need a maintainer store/manifest or a specific git sudo policy (not GitHub-hosted runners).
+GHA_SKIP_SUITES = frozenset({'release/tests'})
+# Metal automatic-heap suballocation; fails on some GitHub macOS GPU stacks.
+GHA_SKIP_SUITES_GPU = frozenset({'metal/shims/argbuf/tests'})
 
 
 def env():
@@ -197,16 +201,56 @@ def check_go_build(tree, ctx):
 
 
 def check_go_test(tree, ctx):
-    rc, out = run(tree, 'make', 'test')
+    if ctx.get('github_actions'):
+        pkgs = []
+        for modroot in ('.', 'core', 'disk', 'plan', 'producers', 'screens'):
+            modtree = tree if modroot == '.' else tree / modroot
+            rc, out = run(modtree, 'go', 'list', './...')
+            if rc != 0:
+                return False, out
+            for p in out.splitlines():
+                if '/producers/runtime/identity' in p:
+                    continue
+                pkgs.append(p)
+        if not pkgs:
+            return False, 'no Go packages to test\n'
+        rc, out = run(tree, 'go', 'test', '-race', '-count=1', *pkgs)
+    else:
+        rc, out = run(tree, 'make', 'test')
     tested = len(re.findall(r'^ok\s+', out, re.M))
     if rc == 0 and tested == 0:
         return False, 'no Go packages tested\n' + out
-    return rc == 0, '%d packages tested\n' % tested + out
+    note = '%d packages tested' % tested
+    if ctx.get('github_actions'):
+        note += ' (skipped producers/runtime/identity on GitHub Actions)'
+    return rc == 0, note + '\n' + out
 
 
 CHECKS = [('schema3', check_schema3), ('sets', check_sets),
           ('matrix', check_matrix), ('hygiene', check_hygiene), ('outputs', check_outputs),
           ('provider-abi', check_provider_abi), ('go-build', check_go_build), ('go-test', check_go_test)]
+
+
+def filter_suites_gha(suite_dirs):
+    skip = GHA_SKIP_SUITES | GHA_SKIP_SUITES_GPU
+    out, skipped = [], []
+    for d in suite_dirs:
+        if d in skip or any(d.endswith('/' + s) for s in skip):
+            skipped.append(d)
+        else:
+            out.append(d)
+    return out, skipped
+
+
+def check_t2_units(tree, ctx):
+    """T2 regression tests kept out of release/tests on GHA."""
+    rc1, out1 = run(tree, PY, '-I', '-B', '-m', 'unittest', 'discover', '-s', 'release/tests', '-p', 'test_t2*.py')
+    rc2, out2 = run(tree, 'go', 'test', '-count=1', './core/t2/...', './plan/detect/', '-run', 'T2')
+    ok = rc1 == 0 and rc2 == 0
+    return ok, 't2 python+go\n' + out1 + out2
+
+
+GHA_CHECKS = CHECKS + [('t2', check_t2_units)]
 
 
 def export(commit, where):
@@ -229,6 +273,8 @@ def main(argv=None):
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--log')
     ap.add_argument('--jobs', type=int, default=min(8, os.cpu_count() or 2))
+    ap.add_argument('--github-actions', action='store_true',
+                    help='omit maintainer-only suites; skip GPU heap tests and runtime/identity go-test')
     a = ap.parse_args(argv)
     sha = subprocess.run(['git', 'rev-parse', '--verify', a.commit + '^{commit}'], cwd=HERE, capture_output=True,
                          text=True, check=True).stdout.strip()
@@ -243,8 +289,15 @@ def main(argv=None):
         dirty = ''
         message = subprocess.run(['git', 'log', '-1', '--format=%B', sha], cwd=HERE, capture_output=True,
                                  text=True, check=True).stdout
-    todo = [(n, (lambda f: lambda: f(tree, {'message': message}))(f)) for n, f in CHECKS]
-    todo += [('suite:' + d, (lambda d: lambda: run_suite(tree, d))(d)) for d in suites(tree)]
+    ctx = {'message': message, 'github_actions': a.github_actions}
+    checks = GHA_CHECKS if a.github_actions else CHECKS
+    todo = [(n, (lambda f: lambda: f(tree, ctx))(f)) for n, f in checks]
+    suite_dirs = suites(tree)
+    if a.github_actions:
+        suite_dirs, skipped = filter_suites_gha(suite_dirs)
+        if skipped:
+            print('ci: GitHub Actions skipping %d suites: %s' % (len(skipped), ', '.join(skipped)), flush=True)
+    todo += [('suite:' + d, (lambda d: lambda: run_suite(tree, d))(d)) for d in suite_dirs]
     if a.only:
         # a selector that matches no check is a mistake (a typo would otherwise run nothing and pass)
         unmatched = [o for o in a.only if not any(n == o or n.startswith(o) for n, _ in todo)]

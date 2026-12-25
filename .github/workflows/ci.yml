@@ -1,4 +1,4 @@
-# Runs the same gate as `make ci` / `python3.14 -I ci/ci` on a clean export of the commit.
+# Runs `python3.14 -I ci/ci --github-actions` (maintainer `make ci` skips GPU-only and store-bound suites).
 # The full macOS 27 golden-gate image build still needs a maintainer Mac + builder VM (docs/building.md).
 name: CI
 
@@ -47,8 +47,8 @@ jobs:
           git clone --depth 1 https://github.com/bridgepatcher/BridgePatcher.git /tmp/BridgePatcher
           ./third_party/t2-kexts/fetch.sh /tmp/BridgePatcher
 
-      - name: Run ci/ci
-        run: python3.14 -I ci/ci --log ci-log.json
+      - name: Run ci/ci (GitHub Actions subset)
+        run: python3.14 -I ci/ci --github-actions --log ci-log.json
 
       - name: Build darwin CLIs (make build)
         run: make build
