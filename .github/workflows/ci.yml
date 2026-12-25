@@ -1,0 +1,73 @@
+# Runs the same gate as `make ci` / `python3.14 -I ci/ci` on a clean export of the commit.
+# The full macOS 27 golden-gate image build still needs a maintainer Mac + builder VM (docs/building.md).
+name: CI
+
+on:
+  push:
+    branches: [main, 'cursor/**']
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: macos-15
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Warm Go module cache (ci runs with GOPROXY=off)
+        run: |
+          set -euo pipefail
+          for dir in . core disk plan producers screens; do
+            (cd "$dir" && go mod download)
+          done
+
+      - name: Fetch T2 kext zips for release.tests
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/bridgepatcher/BridgePatcher.git /tmp/BridgePatcher
+          ./third_party/t2-kexts/fetch.sh /tmp/BridgePatcher
+
+      - name: Run ci/ci
+        run: python3.14 -I ci/ci --log ci-log.json
+
+      - name: Build darwin CLIs (make build)
+        run: make build
+
+      - name: Upload hao binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: hao-binaries-darwin
+          path: |
+            build/bin/arm64/
+            build/bin/amd64/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload CI log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-log
+          path: ci-log.json
+          if-no-files-found: ignore
+          retention-days: 7
