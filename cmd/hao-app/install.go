@@ -100,6 +100,7 @@ func (f *flags) installCommand() *cobra.Command {
 	fl.StringVar(&o.FromBundle, "from-bundle", "", "install from an image bundle: a folder, or an image server's http://HOST:PORT/v1/images/ID")
 	fl.BoolVar(&o.BuildOnDrive, "build-on-drive", false, "build macOS 27 onto the installer drive first, then install")
 	fl.BoolVar(&o.DryRun, "dry-run", false, "check the Mac and disk and show the plan; write nothing")
+	fl.BoolVar(&o.T2, "t2", false, "enable Apple T2 install checks and EFI policy (default when the target model is T2)")
 	fl.BoolVar(&o.Unproven, "unproven", false, "continue on a Mac hao has not proven (kept in install record)")
 	fl.BoolVar(&o.NoRestart, "no-restart", false, "stay in Recovery after installation instead of restarting")
 	fl.StringVar(&o.Work, "work", "", "work folder for the assembly")
