@@ -323,6 +323,8 @@ def build(source, site, target, revision, opencore, out, reference=None):
         # Both pinned validators reject the redundant upstream entry.
         config['Misc']['BlessOverride']=[p for p in config['Misc']['BlessOverride']
                                          if p!='\\EFI\\Microsoft\\Boot\\bootmgfw.efi']
+        t2_efi = runpy.run_path(str(ROOT/'release/stages/t2_efi.py'))
+        t2_changes = t2_efi['apply_t2_efi'](recipe['model'], generated, config)
         config_path.write_bytes(plistlib.dumps(config))
         shutil.copytree(generated,out)
         record = dict(schema=1, operation='oclp-base-efi', model=recipe['model'],
@@ -332,7 +334,7 @@ def build(source, site, target, revision, opencore, out, reference=None):
                       opencore_version=selected[1], opencore_variant=selected[2],
                       opencore_archive_sha256=hashlib.sha256(opencore.read_bytes()).hexdigest(), settings=settings,
                       target_sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
-                      files=files_of(out),
+                      files=files_of(out), t2_changes=t2_changes,
                       scope='base EFI; image-specific hao additions are applied during image assembly')
     return record
 

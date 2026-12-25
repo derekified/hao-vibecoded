@@ -10,8 +10,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/lythka/hao/core/work"
 	"github.com/lythka/hao/core/pyjson"
+	"github.com/lythka/hao/core/t2"
+	"github.com/lythka/hao/core/work"
 )
 
 // Support is how far hao supports a Mac.
@@ -310,7 +311,7 @@ func (t *Tree) Compose(p *Profile, model string, golden bool) (*Target, error) {
 	}
 	sorted := pyjson.Dumps(models, -1, true)
 	commit := str(get(models, "source_commit"))
-	facts := obj("gpu", anys(families), "firmware", "none", "cpu", obj("flags", anys(flags), "why", why))
+	facts := obj("gpu", anys(families), "firmware", t2.FirmwareClass(model), "cpu", obj("flags", anys(flags), "why", why))
 	if p != nil {
 		var pci []any
 		for _, d := range slices.Concat(p.GPU, p.WiFi, p.Audio) {

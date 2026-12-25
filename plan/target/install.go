@@ -40,6 +40,7 @@ type Options struct {
 	SSDInstall   string
 	Sources      []string
 	DryRun       bool
+	T2           bool // force T2 install path (USB/cross-prep); default: auto from model
 	Unproven     bool
 	NoRestart    bool
 	BuildOnDrive bool
@@ -153,6 +154,9 @@ func Run(ctx context.Context, o Options) error {
 		Command:  "install",
 	})
 	if err != nil {
+		return err
+	}
+	if err := runT2Preflight(ctx, o.host(), res, o); err != nil {
 		return err
 	}
 
